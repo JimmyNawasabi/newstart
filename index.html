@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shadows & Gold: The Ritual</title>
+    <style>
+        :root {
+            --velvet: #4a0e0e; --gold: #d4af37; --deep-grey: #1a1a1a;
+            --soft-white: #fdfaf1; --accent-purple: #2e1a31;
+        }
+        body { background-color: var(--soft-white); color: var(--deep-grey); font-family: 'Palatino', serif; margin: 0; padding: 20px; display: flex; justify-content: center; }
+        #game-container { width: 100%; max-width: 1000px; background: white; padding: 40px; border-top: 10px solid var(--gold); box-shadow: 0 20px 60px rgba(0,0,0,0.2); border-radius: 4px; position: relative; }
+        
+        /* UI Elements */
+        h1, h2, h3 { color: var(--velvet); text-transform: uppercase; letter-spacing: 3px; text-align: center; }
+        .setup-section { background: #fffcf5; padding: 20px; border: 1px solid #e0d5b0; border-radius: 8px; margin-bottom: 20px; }
+        .inventory-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; }
+        .category-card { background: white; border: 1px solid var(--gold); padding: 10px; border-radius: 4px; font-size: 0.9rem; }
+        .item-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #eee; }
+        .item-row.disabled { opacity: 0.3; text-decoration: line-through; }
+        
+        .btn { background: var(--velvet); color: var(--gold); border: 2px solid var(--gold); padding: 10px 20px; cursor: pointer; font-weight: bold; text-transform: uppercase; transition: 0.3s; margin: 5px; }
+        .btn:hover { background: var(--gold); color: var(--velvet); }
+        .btn-small { padding: 4px 8px; font-size: 10px; }
+        .btn-toggle.active { background: #2d5a27; color: white; }
+        
+        /* Game Screen */
+        #play-page { text-align: center; }
+        .stats-bar { display: flex; justify-content: space-between; border-bottom: 2px solid var(--gold); padding: 10px; font-weight: bold; margin-bottom: 20px; }
+        .card-container { display: flex; justify-content: center; gap: 20px; margin: 15px 0; }
+        .game-card { width: 60px; height: 90px; border-radius: 5px; border: 2px solid #000; display: flex; align-items: center; justify-content: center; font-weight: bold; box-shadow: 3px 3px 10px rgba(0,0,0,0.3); cursor: pointer; }
+        .yellow { background: #ffd700; color: black; }
+        .red { background: #b22222; color: white; }
+        
+        .task-box { background: var(--accent-purple); color: var(--gold); padding: 30px; border-radius: 10px; font-size: 1.3rem; line-height: 1.6; border: 3px double var(--gold); margin: 20px 0; min-height: 150px; }
+        #timer { font-size: 3.5rem; color: var(--velvet); font-family: monospace; margin: 10px 0; }
+        .hidden { display: none; }
+        
+        .cat-tag { display: inline-block; padding: 5px 10px; border: 1px solid var(--gold); margin: 5px; cursor: pointer; opacity: 0.5; }
+        .cat-tag.active { opacity: 1; background: var(--velvet); color: var(--gold); }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- SETUP PAGE -->
+    <div id="setup-page">
+        <h1>Shadows & Gold: The Setup</h1>
+        <div class="setup-section">
+            <h3>Participants</h3>
+            <div style="display: flex; gap: 10px;">
+                <input type="text" id="p1-name" value="Player 1" placeholder="Name">
+                <select id="p1-gender"><option value="Male">Male Owner</option><option value="Female">Female Owner</option></select>
+                <input type="text" id="p2-name" value="Player 2" placeholder="Name">
+                <select id="p2-gender"><option value="Female">Female Owner</option><option value="Male">Male Owner</option></select>
+            </div>
+            <div style="margin-top:10px; text-align:center;">
+                Game Length: <input type="number" id="rounds-limit" value="20" style="width:50px;"> Rounds
+            </div>
+        </div>
+
+        <div class="setup-section">
+            <h3>The Master Vault</h3>
+            <div id="inventory-grid" class="inventory-grid"></div>
+            <div style="margin-top:15px; display:flex; gap:10px;">
+                <select id="new-item-cat">
+                    <option value="The Sting">The Sting (Impact)</option>
+                    <option value="The Caress">The Caress (Sensation)</option>
+                    <option value="Bound">Bound (Restraints)</option>
+                    <option value="Silence">Silence (Gags)</option>
+                    <option value="Shadows">Shadows (Blindfolds)</option>
+                    <option value="Instruments">Instruments (Toys)</option>
+                </select>
+                <input type="text" id="new-item-name" placeholder="New Item Name...">
+                <button class="btn btn-small" onclick="vault.addNewItem()">Add</button>
+            </div>
+        </div>
+
+        <button class="btn" style="width:100%; font-size:1.5rem;" onclick="game.start()">BEGIN THE RITE</button>
+    </div>
+
+    <!-- PLAY PAGE -->
+    <div id="play-page" class="hidden">
+        <div class="stats-bar">
+            <div id="p1-stats"></div>
+            <div id="round-display">Round 1</div>
+            <div id="p2-stats"></div>
+        </div>
+
+        <div id="card-area" class="card-container"></div>
+
+        <div id="master-controls">
+            <h2 id="master-title">Master's Decree</h2>
+            <p>Select the disciplines for this round:</p>
+            <div id="category-toggles"></div>
+            <button class="btn" style="width:100%;" onclick="game.drawTask()">REVEAL TASK</button>
+        </div>
+
+        <div id="task-view" class="hidden">
+            <div id="task-text" class="task-box"></div>
+            <div id="timer">00:00</div>
+            <div style="display:flex; gap:10px;">
+                <button class="btn" style="flex:1; background:#2d5a27;" onclick="game.resolve(true)">SUCCESS</button>
+                <button class="btn" style="flex:1; background:#5a1a1a;" onclick="game.resolve(false)">FAILURE</button>
+            </div>
+            <button class="btn btn-small" onclick="game.veto()">Permanent Veto</button>
+        </div>
+
+        <button class="btn" style="background:black; color:white; margin-top:40px; width:100%;" onclick="game.safeWord()">SAFE WORD</button>
+    </div>
+
+    <!-- FINALE -->
+    <div id="finale-page" class="hidden">
+        <h1>The Final Reward</h1>
+        <h2 id="winner-banner"></h2>
+        <div id="grand-prize-text" class="task-box"></div>
+        <button class="btn" onclick="location.reload()">RESTART</button>
+    </div>
+</div>
+
+<script>
+/** 
+ * DATA: 400 Tasks would be here. 
+ * Below are 10 samples per category (80 total) + Grand Prizes.
+ */
+const TASK_POOL = {
+    "Art of Cordage": [
+        { text: "Bind the submissive's wrists behind their back with [Bound]. Run a line to a neck cinch. They must kneel for the duration.", time: 300 },
+        { text: "Perform a tight frogtie on the submissive. Apply [Shadows] and leave them in the center of the room.", time: 480 },
+        { text: "Tie the submissive's ankles to the bedposts using [Bound], forcing legs wide. Master uses [The Caress] until the timer ends.", time: 420 },
+        { text: "Create a decorative chest harness. Tether the harness to a door handle, limiting movement to 1 foot.", time: 600 },
+        { text: "Tie the submissive's dominant hand to their opposite ankle. They must maintain balance or the timer resets.", time: 240 },
+        { text: "Wrap [Bound] 10 times around the waist, then secure the wrists to the waist wraps.", time: 360 },
+        { text: "The Box Tie: Bind elbows together behind the back until they touch. Secure firmly.", time: 300 },
+        { text: "Tie the submissive's wrists to their own ankles in a standing crouch. They must walk 10 laps.", time: 300 },
+        { text: "A simple neck-to-wrist-to-waist harness. Submissive must remain perfectly still.", time: 480 },
+        { text: "Use [Bound] to create a 'mummy' wrap from mid-thigh to ankle. Submissive must hop across the room.", time: 240 }
+    ],
+    "The Great Escape": [
+        { text: "Tie the submissive's wrists with [Bound] using a complex knot. They have 5 minutes to escape without help.", time: 300 },
+        { text: "Secure the submissive to a chair. They must wiggle free while the Master uses [The Sting] occasionally.", time: 480 },
+        { text: "Handcuff the submissive behind their back. Hide the key. They must find it while blindfolded.", time: 600 },
+        { text: "Tie the submissive's feet and hands together. They must reach the other side of the room to earn a 'Success'.", time: 300 },
+        { text: "Heavy bondage with [Bound]. Submissive must escape 80% of the ropes within the time limit.", time: 600 },
+        { text: "Master ties a single long rope. Submissive must untie it using only their teeth.", time: 300 },
+        { text: "Submissive is tied to a bed. They must reach a bell 3 feet away using only their body weight to drag the bed.", time: 420 },
+        { text: "Escape from a 'Cradle' tie within 10 minutes.", time: 600 },
+        { text: "Master ties 5 separate knots. Submissive must identify and untie them blindfolded.", time: 480 },
+        { text: "The submissive is tied in a seated position. They must stand up without using their hands.", time: 300 }
+    ],
+    "Solitary Ties": [
+        { text: "The submissive must tie their own ankles together and then their wrists to their ankles.", time: 300 },
+        { text: "The submissive must apply [Silence] to themselves and then tie their wrists together in front.", time: 240 },
+        { text: "Self-bondage: Tie your own knees together and crawl to the Master.", time: 180 },
+        { text: "Apply [Shadows] to yourself, then tie your own wrists behind your back.", time: 300 },
+        { text: "Using [Bound], tie your left wrist to your right ankle and wait for inspection.", time: 240 },
+        { text: "Tie a rope around your own neck and tether it to your own ankle.", time: 300 },
+        { text: "The submissive must put on [Instruments] and then tie their hands behind their back.", time: 420 },
+        { text: "Self-gagging with [Silence], followed by self-binding of the feet.", time: 300 },
+        { text: "Tie your own wrists to a fixed object and drop the key/rope-end out of reach.", time: 480 },
+        { text: "The submissive must wrap their own torso in [Bound] until they cannot raise their arms.", time: 420 }
+    ],
+    "The Gauntlet": [
+        { text: "Submissive must endure 30 strikes from [The Sting] on the glutes without moving.", time: 300 },
+        { text: "Hold a 'plank' position while the Master uses [The Caress] on your sensitive areas.", time: 180 },
+        { text: "Perform 20 squats while wearing [Instruments] on a high setting.", time: 240 },
+        { text: "Crawl through the Master's legs and beg for a task 5 times.", time: 120 },
+        { text: "Endure 2 minutes of ice from [The Caress] on your nipples.", time: 120 },
+        { text: "The submissive must stay in a 'stress' position (arms out) while the Master watches.", time: 300 },
+        { text: "Endure 10 minutes of [Silence] while the Master describes future punishments.", time: 600 },
+        { text: "Allow the Master to use [The Sting] on your inner thighs 10 times.", time: 240 },
+        { text: "Submissive must stay perfectly still while [Instruments] are used on them for 5 minutes.", time: 300 },
+        { text: "The Gauntlet: 5 strikes of [The Sting], 5 minutes of [Shadows], 5 minutes of [Silence].", time: 600 }
+    ],
+    "Edge of Reason": [
+        { text: "Master uses [Instruments] to bring submissive to the edge. Stop. Repeat 3 times.", time: 600 },
+        { text: "Tease the submissive's genitals with [The Caress] but do not allow them to touch back.", time: 480 },
+        { text: "Oral stimulation for the submissive. The Master must stop every time the submissive moans.", time: 600 },
+        { text: "The submissive is tied and teased with [Instruments]. They must beg for release.", time: 600 },
+        { text: "Master uses their tongue on the submissive's most sensitive spot, stopping just before climax.", time: 420 },
+        { text: "Apply [Instruments] to the submissive. They must count down from 100 by 7s while being teased.", time: 300 },
+        { text: "The submissive must watch the Master self-pleasure but cannot touch themselves.", time: 600 },
+        { text: "Long-distance teasing: Master uses a remote [Instruments] while submissive does chores.", time: 600 },
+        { text: "Edge the submissive using only [The Caress]. No heavy friction allowed.", time: 480 },
+        { text: "The 'Ruined' task: Bring the submissive to the edge and then force a stop for 10 minutes.", time: 600 }
+    ],
+    "Penance & Pleasure": [
+        { text: "10 strikes of [The Sting] followed by 2 minutes of [The Caress].", time: 300 },
+        { text: "Submissive must apologize for a 'sin' while being stimulated by [Instruments].", time: 300 },
+        { text: "Master decides: 5 minutes of pain or 5 minutes of intense teasing.", time: 300 },
+        { text: "The 'Hot & Cold': Use ice then warm breath on the submissive's inner thighs.", time: 240 },
+        { text: "Submissive must serve the Master (drink/food) while bound and gagged.", time: 600 },
+        { text: "Master uses [The Sting] until the submissive asks for the 'Pleasure' (Instruments).", time: 300 },
+        { text: "A heavy spanking followed by a long, deep kiss.", time: 300 },
+        { text: "The submissive must hold a 'punishment' pose while being praised by the Master.", time: 420 },
+        { text: "Use [Instruments] on the submissive's nipples while applying [The Sting] to the thighs.", time: 300 },
+        { text: "Reward: The submissive gets 5 minutes of whatever they want, provided they are bound.", time: 300 }
+    ],
+    "Velvet Touch": [
+        { text: "Master gives the submissive a 10-minute full body massage using [The Caress].", time: 600 },
+        { text: "Slow, sensual oral stimulation for the submissive. Focus on the journey, not the end.", time: 600 },
+        { text: "The submissive must lie still while the Master explores their body with a feather.", time: 300 },
+        { text: "A long, blindfolded session of 'Guess the Body Part' using the Master's lips.", time: 480 },
+        { text: "Bathe the submissive (if possible) or use warm cloths to clean them sensually.", time: 600 },
+        { text: "Whisper fantasies into the submissive's ear while stroking their hair.", time: 300 },
+        { text: "The submissive must describe exactly how they want to be touched, and the Master obliges.", time: 600 },
+        { text: "Sensual nipple play using only fingers and breath.", time: 300 },
+        { text: "The Master and Submissive share a long, slow dance while the submissive is blindfolded.", time: 420 },
+        { text: "Gentle [Instruments] use on the lowest setting for a relaxing experience.", time: 480 }
+    ],
+    "The Sixth Sense": [
+        { text: "Apply [Shadows]. Master uses 3 different items from the vault; sub must guess them.", time: 300 },
+        { text: "Blindfolded submissive must identify scents (perfume, wax, etc.) chosen by Master.", time: 300 },
+        { text: "Master uses [The Caress] and [The Sting] randomly. Sub must anticipate the next move.", time: 420 },
+        { text: "Sensory deprivation: [Shadows], [Silence], and [Bound]. Leave for 5 minutes.", time: 420 },
+        { text: "Master uses a 'Sensory Wheel' or ice on the submissive's back in a pattern.", time: 300 },
+        { text: "Submissive must describe the 'color' of the sensation the Master is providing.", time: 300 },
+        { text: "Earmuffs or loud music (if available) + [Shadows]. Master touches submissive randomly.", time: 480 },
+        { text: "The 'Taste' test: Master uses their body or safe items for the submissive to taste.", time: 300 },
+        { text: "Temperature play: Alternating hot and cold items from the vault.", time: 420 },
+        { text: "Master uses a vibrating [Instruments] through a piece of fabric to muffle the sense.", time: 300 }
+    ]
+};
+
+const GRAND_PRIZES = [
+    "The Winner's Coronation: The winner takes the Master role. The submissive is to be fully bound in a complex web of [Bound], blindfolded with [Shadows], and gagged with [Silence]. The Master will then spend the next 60 minutes using every 'Instrument' in the vault to bring the submissive to the edge repeatedly. Climax is granted only to the winner, and to the submissive only if the winner allows it as a final act of mercy.",
+    "The Eternal Servant: For the next hour, the submissive must perform every sexual act requested by the Master. The submissive must remain in [Shadows] throughout. The Master may use [The Sting] to 'correct' any lack of enthusiasm. This ends in a mandatory grand climax for the Master.",
+    "The Sensory Overload: The submissive is tied to a chair and subjected to a rotating gauntlet of all 8 disciplines. 10 minutes of Cordage, 10 minutes of The Sting, 10 minutes of The Caress, etc. The Master finishes the session by allowing the submissive to climax while the Master remains in total control.",
+    "The Denied Prize: The submissive is brought to the absolute brink of climax 10 times over the course of an hour. On the 11th time, the Master ruins the climax or stops entirely. The Master then takes their own pleasure while the submissive watches, still bound.",
+    "The Ultimate Bond: A full-body suspension or floor-tie that lasts until the Master is satisfied. The Master uses [The Caress] and oral stimulation to ensure the submissive is completely lost in sensation before the Master claims their final reward."
+];
+
+/** 
+ * VAULT & ENGINE LOGIC
+ */
+const vault = {
+    data: JSON.parse(localStorage.getItem('sg_v5_vault')) || {
+        items: {
+            "The Sting": [{n:"Crop",a:true},{n:"Flogger",a:true}],
+            "The Caress": [{n:"Feather",a:true},{n:"Ice",a:true}],
+            "Bound": [{n:"Rope",a:true},{n:"Cuffs",a:true}],
+            "Silence": [{n:"Ball Gag",a:true},{n:"Tape",a:true}],
+            "Shadows": [{n:"Blindfold",a:true}],
+            "Instruments": [{n:"Vibrator",a:true}]
+        }
+    },
+    save() { localStorage.setItem('sg_v5_vault', JSON.stringify(this.data)); this.render(); },
+    render() {
+        const grid = document.getElementById('inventory-grid'); grid.innerHTML = '';
+        for(let cat in this.data.items) {
+            let div = document.createElement('div'); div.className = 'category-card';
+            div.innerHTML = `<strong>${cat}</strong>`;
+            this.data.items[cat].forEach((it, i) => {
+                div.innerHTML += `<div class="item-row ${it.a?'':'disabled'}"><span>${it.n}</span>
+                <button class="btn-small btn-toggle ${it.a?'active':''}" onclick="vault.toggle('${cat}',${i})">ON</button>
+                <button class="btn-small" style="background:red;color:white;" onclick="vault.del('${cat}',${i})">X</button></div>`;
+            });
+            grid.appendChild(div);
+        }
+    },
+    toggle(c,i){ this.data.items[c][i].a = !this.data.items[c][i].a; this.save(); },
+    del(c,i){ this.data.items[c].splice(i,1); this.save(); },
+    addNewItem() {
+        const c = document.getElementById('new-item-cat').value;
+        const n = document.getElementById('new-item-name').value;
+        if(n) { this.data.items[c].push({n:n, a:true}); this.save(); }
+    }
+};
+
+const game = {
+    state: { p1:{n:'',s:0,r:'',c:null}, p2:{n:'',s:0,r:'',c:null}, round:1, max:20, active:null, timer:null },
+    
+    start() {
+        this.state.p1.n = document.getElementById('p1-name').value;
+        this.state.p2.n = document.getElementById('p2-name').value;
+        this.state.max = parseInt(document.getElementById('rounds-limit').value);
+        
+        // Cards
+        const pool = ['Yellow','Red'];
+        if(Math.random() > 0.5) this.state.p1.c = pool.shift();
+        if(Math.random() > 0.5 && pool.length) this.state.p2.c = pool.shift();
+        
+        // Roles
+        const p1M = Math.random() > 0.5;
+        this.state.p1.r = p1M ? 'Master' : 'Submissive';
+        this.state.p2.r = p1M ? 'Submissive' : 'Master';
+        
+        document.getElementById('setup-page').classList.add('hidden');
+        document.getElementById('play-page').classList.remove('hidden');
+        this.renderToggles();
+        this.updateUI();
+    },
+
+    renderToggles() {
+        const cont = document.getElementById('category-toggles'); cont.innerHTML = '';
+        Object.keys(TASK_POOL).forEach(cat => {
+            const span = document.createElement('span'); span.className = 'cat-tag active';
+            span.innerText = cat; span.onclick = () => span.classList.toggle('active');
+            cont.appendChild(span);
+        });
+    },
+
+    updateUI() {
+        document.getElementById('p1-stats').innerHTML = `${this.state.p1.n}<br>${this.state.p1.r}<br>Score: ${this.state.p1.s}`;
+        document.getElementById('p2-stats').innerHTML = `${this.state.p2.n}<br>${this.state.p2.r}<br>Score: ${this.state.p2.s}`;
+        document.getElementById('round-display').innerText = `Round ${this.state.round} / ${this.state.max}`;
+        document.getElementById('master-title').innerText = `${(this.state.p1.r==='Master'?this.state.p1:this.state.p2).n}'s Decree`;
+        
+        const cardArea = document.getElementById('card-area'); cardArea.innerHTML = '';
+        [this.state.p1, this.state.p2].forEach(p => {
+            if(p.c) cardArea.innerHTML += `<div class="game-card ${p.c.toLowerCase()}" onclick="game.useCard('${p.c}')">${p.n<a href="" class="citation-link" target="_blank" style="vertical-align: super; font-size: 0.8em; margin-left: 3px;">[0]</a>}: ${p.c}</div>`;
+        });
+    },
+
+    drawTask() {
+        const activeCats = Array.from(document.querySelectorAll('.cat-tag.active')).map(el => el.innerText);
+        const tasks = []; activeCats.forEach(c => tasks.push(...TASK_POOL[c]));
+        this.state.active = tasks[Math.floor(Math.random()*tasks.length)];
+        
+        document.getElementById('task-text').innerText = this.state.active.text;
+        document.getElementById('task-view').classList.remove('hidden');
+        document.getElementById('master-controls').classList.add('hidden');
+        this.runTimer(this.state.active.time);
+    },
+
+    runTimer(sec) {
+        let t = sec; const el = document.getElementById('timer');
+        this.state.timer = setInterval(() => {
+            let m = Math.floor(t/60); let s = t%60;
+            el.innerText = `${m}:${s<10?'0'+s:s}`;
+            if(--t < 0) clearInterval(this.state.timer);
+        }, 1000);
+    },
+
+    resolve(success) {
+        clearInterval(this.state.timer);
+        const sub = this.state.p1.r === 'Submissive' ? this.state.p1 : this.state.p2;
+        if(success) {
+            sub.s++;
+            const temp = this.state.p1.r; this.state.p1.r = this.state.p2.r; this.state.p2.r = temp;
+        } else {
+            sub.s--;
+            if(Math.random() > 0.7) alert("FAILURE PUNISHMENT: 10 strikes of The Sting immediately.");
+        }
+        
+        this.state.round++;
+        if(this.state.round > this.state.max) this.endGame();
+        else {
+            document.getElementById('task-view').classList.add('hidden');
+            document.getElementById('master-controls').classList.remove('hidden');
+            this.updateUI();
+        }
+    },
+
+    useCard(type) {
+        alert(`Card ${type} used! Logic would swap roles or redraw task.`);
+        // Logic to swap card owner and trigger effect
+        const pWithCard = this.state.p1.c === type ? this.state.p1 : this.state.p2;
+        const pOther = pWithCard === this.state.p1 ? this.state.p2 : this.state.p1;
+        pOther.c = type; pWithCard.c = null;
+        this.updateUI();
+    },
+
+    safeWord() { this.state.p1.r === 'Submissive' ? this.state.p1.s -= 5 : this.state.p2.s -= 5; this.resolve(false); },
+
+    endGame() {
+        document.getElementById('play-page').classList.add('hidden');
+        document.getElementById('finale-page').classList.remove('hidden');
+        const winner = this.state.p1.s > this.state.p2.s ? this.state.p1 : this.state.p2;
+        document.getElementById('winner-banner').innerText = `${winner.n} is the Victor`;
+        document.getElementById('grand-prize-text').innerText = GRAND_PRIZES[Math.floor(Math.random()*GRAND_PRIZES.length)];
+    }
+};
+
+window.onload = () => vault.init();
+</script>
+</body>
+</html>
